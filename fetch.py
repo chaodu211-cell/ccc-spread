@@ -1,7 +1,7 @@
 """下载 CCC 利差、BB 利差与纳指收盘，并入本地数据（只增补、不删旧历史）。
 
   CCC 利差  ICE BofA 美国 CCC 及以下高收益债 OAS（FRED: BAMLH0A3HYC，百分点）
-  BB 利差   ICE BofA 美国 BB 级高收益债 OAS（FRED: BAMLH0A1HYBB，百分点）——只用来算 CCC−BB
+  BB 利差   ICE BofA 美国 BB 级高收益债 OAS（FRED: BAMLH0A1HYBB，百分点），用于 BB 板块和两条 BB 条件
   纳指      纳斯达克综合指数收盘（FRED: NASDAQCOM；备用 Yahoo ^IXIC）
 
 每个序列按顺序试几个来源，失败的原因全部记下来：

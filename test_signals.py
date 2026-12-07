@@ -1,11 +1,14 @@
 """计算核心的自检（只用标准库）：python3 test_signals.py"""
+import json
+import re
 import unittest
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import Mock, patch
 
 import fetch
+import make_page
 import signals as G
 
 
@@ -57,39 +60,121 @@ class TestSignals(unittest.TestCase):
         self.assertTrue(all(c.values()))
 
 
-class TestSeries(unittest.TestCase):
-    def test_diff_series(self):
-        self.assertEqual(G.diff_series({"a": 10.0, "b": 12.0, "c": 9.0}, {"a": 3.0, "c": 2.5}), {"a": 7.0, "c": 6.5})
+class TestBBConditions(unittest.TestCase):
+    def test_confirmation(self):
+        self.assertEqual(G.bb_confirmation(10, 10, 3, 2), "CCC 在线下，不适用")
+        self.assertEqual(G.bb_confirmation(11, 10, 2, 2), "CCC 在线上、BB 未确认 → 不减仓")
+        self.assertEqual(G.bb_confirmation(11, 10, 2.0001, 2), "CCC 在线上、BB 已确认 → 按“利差高于200日线”减仓")
 
-    def test_build_two_series(self):
-        # 有 BB 时页面数据里多一套 CCC−BB，日期与纳指共用；没有 BB 时只有 CCC
-        import make_page
-        days = ["2020-%02d-%02d" % (1 + k // 28, 1 + k % 28) for k in range(12 * 28)] + \
-               ["2021-%02d-%02d" % (1 + k // 28, 1 + k % 28) for k in range(4 * 28)]
-        nas = {d: 100.0 + i for i, d in enumerate(days)}
-        ccc = {d: 8.0 + (i % 50) / 25 for i, d in enumerate(days)}
-        bb = {d: 2.0 + (i % 30) / 30 for i, d in enumerate(days)}
-        data, _ = make_page.build(ccc, nas, {}, bb)
-        self.assertEqual(sorted(data["series"]), ["ccc", "ccc_bb"])
-        x = data["series"]["ccc_bb"]
-        self.assertAlmostEqual(x["cur"]["s"], ccc[days[-1]] - bb[days[-1]], places=6)
-        self.assertEqual(len(x["s"]), len(data["d"]))
-        only, _ = make_page.build(ccc, nas, {})
-        self.assertEqual(list(only["series"]), ["ccc"])
-        day = days[-1]
-        bb_without_latest = {d: bb[d] for d in days[:-1]}
-        data, _ = make_page.build(ccc, nas, {}, bb_without_latest)
-        self.assertEqual(data["nas_latest"]["date"], day)
-        self.assertEqual(data["series"]["ccc"]["cur"]["date"], day)
-        self.assertEqual(data["series"]["ccc_bb"]["cur"]["date"], days[-2])
-        self.assertIsNone(data["series"]["ccc_bb"]["s"][-1])
+    def test_stress_cap(self):
+        self.assertEqual(G.bb_stress_cap(94.99, 1, 2, 3), "不在压力区，不适用")
+        self.assertEqual(G.bb_stress_cap(95, 1, 2, 3), "压力中、BB 已回落 → 解除封顶")
+        for bb, ma10, prev in [(2, 2, 3), (3, 2, 3), (1, 2, 2), (1, 2, 1.9)]:
+            with self.subTest(bb=bb, ma10=ma10, prev=prev):
+                self.assertEqual(G.bb_stress_cap(96, bb, ma10, prev), "压力中、BB 未回落 → 封顶有效")
 
-        ccc_without_latest = {d: ccc[d] for d in days[:-1]}
-        data, _ = make_page.build(ccc_without_latest, nas, {}, bb)
-        self.assertEqual(data["series"]["ccc"]["cur"]["date"], days[-2])
-        self.assertEqual(data["series"]["ccc_bb"]["cur"]["date"], days[-2])
-        self.assertEqual(data["d"][-1], day)
-        self.assertIsNone(data["series"]["ccc"]["s"][-1])
+    def test_missing_inputs(self):
+        for condition, inputs in [(G.bb_confirmation, [9, 10, 3, 2]), (G.bb_stress_cap, [94, 1, 2, 3])]:
+            for i in range(len(inputs)):
+                with self.subTest(condition=condition.__name__, missing=i):
+                    args = inputs.copy()
+                    args[i] = None
+                    self.assertEqual(condition(*args), "数据不足")
+
+
+class TestPageData(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        calendar = [date(2020, 1, 6) + timedelta(days=i) for i in range(440)]
+        cls.days = [d.isoformat() for d in calendar if d.weekday() < 5][:308]
+        cls.nas = {d: 100 + i for i, d in enumerate(cls.days)}
+        cls.ccc = {d: 8 + (i % 11) / 25 for i, d in enumerate(cls.days[:-1])}
+        cls.bb = {d: (400 - i) / 100 for i, d in enumerate(cls.days)}
+        cls.data, _ = make_page.build(cls.ccc, cls.nas, bb=cls.bb)
+
+    def test_strategy_embedded_json_contract(self):
+        # 和 worker/sources.js 一样，从最终 HTML 的 ALL 声明读取 JSON。
+        with TemporaryDirectory() as tmp:
+            page = Path(make_page.render(self.data, str(Path(tmp) / "dashboard.html"))).read_text(encoding="utf-8")
+        start = re.search(r"\bconst\s+ALL\s*=\s*", page).end()
+        data, _ = json.JSONDecoder().raw_decode(page[start:])
+        self.assertNotIn("ccc_bb", page)
+        self.assertEqual(set(data["series"]), {"ccc"})
+        self.assertEqual(data["d"], self.days)
+        self.assertEqual(data["params"], {
+            "top_ma": 200, "top_near": .05, "top_cool": 63, "bot_pct": 95, "bot_look": 20,
+            "bot_ma": 10, "bot_slope": 3, "bot_dd": .1, "bot_cool": 20, "fwd": 63, "fwd_long": 126,
+            "top_lead": 126, "top_pre": 5, "design_from": "2016-10-24", "bot_pre": 21, "bot_post": 42,
+        })
+        c = data["series"]["ccc"]
+        values = [self.ccc[d] for d in self.days[:-1]]
+        self.assertEqual(c["s"], values + [None])
+        means = [None] * 199 + [sum(values[i-199:i+1]) / 200 for i in range(199, len(values))]
+        ranks = [None] * 251 + [100 * sum(v <= values[i] for v in values[i-251:i+1]) / 252
+                                for i in range(251, len(values))]
+        self.assertEqual(c["ma200"], [round(v, 3) if v is not None else None for v in means] + [None])
+        self.assertEqual(c["pct"], [round(v, 1) if v is not None else None for v in ranks] + [None])
+        self.assertEqual(c["latest"], {"date": self.days[-2], "v": values[-1]})
+        cur = c["cur"]
+        self.assertEqual((cur["date"], cur["s"], cur["n"]), (self.days[-2], values[-1], self.nas[self.days[-2]]))
+        self.assertAlmostEqual(cur["ma200"], means[-1])
+        self.assertAlmostEqual(cur["pct"], ranks[-1])
+
+    def test_bb_means_and_common_date(self):
+        block, c = self.data["bb"], self.data["bb"]["cur"]
+        values = [self.bb[d] for d in self.days]
+        self.assertEqual(block["s"], values)
+        for field, window in [("ma200", 200), ("ma10", 10)]:
+            expected = [None] * (window - 1) + [round(sum(values[i-window+1:i+1]) / window, 3)
+                                                for i in range(window - 1, len(values))]
+            self.assertEqual(block[field], expected)
+        self.assertEqual(block["latest"], {"date": self.days[-1], "v": values[-1]})
+        self.assertEqual(c["date"], self.days[-2])  # BB 比 CCC 多一行
+        self.assertEqual(c["s"], values[-2])
+        self.assertEqual(c["ccc"], self.ccc[c["date"]])
+        self.assertAlmostEqual(c["ma200"], sum(values[-201:-1]) / 200)
+        self.assertAlmostEqual(c["ma10"], sum(values[-11:-1]) / 10)
+        self.assertEqual(c["prev_date"], self.days[-5])  # 跨周末往前数三行
+        self.assertAlmostEqual(c["prev_ma10"], sum(values[-14:-4]) / 10)
+
+    def test_bb_uses_last_published_value_and_full_windows(self):
+        # 中间缺报时可以沿用 7 个自然日。最后发布之后立即留空。
+        bb = self.bb.copy()
+        for day in self.days[1:11] + self.days[-2:]:
+            del bb[day]
+        block = make_page.build(self.ccc, self.nas, bb=bb)[0]["bb"]
+        self.assertEqual(block["s"][:11], [bb[self.days[0]]] * 6 + [None] * 5)
+        self.assertEqual(block["cur"]["date"], self.days[-3])
+        for field in ("s", "ma200", "ma10"):
+            self.assertEqual(block[field][-2:], [None, None])
+        for field, window in [("ma200", 200), ("ma10", 10)]:
+            self.assertIsNone(block[field][10 + window - 1])
+            self.assertIsNotNone(block[field][10 + window])
+
+    def test_latest_common_row_without_ready_means(self):
+        # 中途断档后恢复一天，有共同读数，但不沿用断档前有效的结论。
+        bb = {d: v for d, v in self.bb.items() if d <= self.days[-20] or d == self.days[-2]}
+        cur = make_page.build(self.ccc, self.nas, bb=bb)[0]["bb"]["cur"]
+        self.assertEqual(cur["date"], self.days[-2])
+        self.assertIsNone(cur["ma200"])
+        self.assertIsNone(cur["ma10"])
+        self.assertEqual((cur["confirmation"], cur["stress_cap"]), ("数据不足", "数据不足"))
+
+    def test_each_condition_uses_its_own_windows(self):
+        bb = {d: self.bb[d] for d in self.days[-15:]}
+        # 短期均线已就绪但 BB 的 200 日线尚未就绪。CCC 处在压力区。
+        ccc = {**self.ccc, self.days[-2]: 12}
+        cur = make_page.build(ccc, self.nas, bb=bb)[0]["bb"]["cur"]
+        self.assertEqual(cur["confirmation"], "数据不足")
+        self.assertEqual(cur["stress_cap"], "压力中、BB 已回落 → 解除封顶")
+
+    def test_no_bb_and_no_common_date(self):
+        data, _ = make_page.build(self.ccc, self.nas)
+        self.assertIsNone(data["bb"])
+        self.assertEqual(data["series"], self.data["series"])
+        block = make_page.build(self.ccc, self.nas, bb={self.days[-1]: 2})[0]["bb"]
+        self.assertIsNone(block["cur"])
+        self.assertEqual(block["s"][-1], 2)
 
 
 class TestFetch(unittest.TestCase):
