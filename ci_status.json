@@ -1,6 +1,6 @@
 {
- "as_of": "2026-12-03",
- "generated": "2026-12-05 08:19",
+ "as_of": "2026-12-04",
+ "generated": "2026-12-07 17:27",
  "fetch": {
   "ccc_oas": {
    "series": "BAMLH0A3HYC",
@@ -8,10 +8,10 @@
    "tried": {},
    "ok": true,
    "source": "FRED API",
-   "last": "2026-12-03",
-   "added": 0,
+   "last": "2026-12-04",
+   "added": 1,
    "changed": 0,
-   "src_last": "2026-12-03"
+   "src_last": "2026-12-04"
   },
   "bb_oas": {
    "series": "BAMLH0A1HYBB",
@@ -19,19 +19,19 @@
    "tried": {},
    "ok": true,
    "source": "FRED API",
-   "last": "2026-12-03",
-   "added": 0,
+   "last": "2026-12-04",
+   "added": 1,
    "changed": 0,
-   "src_last": "2026-12-03"
+   "src_last": "2026-12-04"
   },
   "nasdaq": {
    "series": "NASDAQCOM",
-   "local_last": "2026-12-03",
+   "local_last": "2026-12-04",
    "tried": {},
    "ok": true,
    "source": "FRED API",
    "last": "2026-12-04",
-   "added": 1,
+   "added": 0,
    "changed": 0,
    "src_last": "2026-12-04"
   }
