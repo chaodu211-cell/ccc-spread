@@ -58,6 +58,7 @@ h2::before { content: ""; width: 4px; height: 18px; border-radius: 2px; backgrou
 .badge { display: inline-flex; align-items: center; gap: 6px; border-radius: 999px; padding: 2px 10px; font-size: 12.5px; font-weight: 600; margin-left: auto; }
 .badge.on-top { background: var(--top-bg); color: var(--top); }
 .badge.on-bot { background: var(--bot-bg); color: var(--bot); }
+.badge.on-bb { background: var(--sunk); color: var(--bb); }
 .badge.off { background: var(--sunk); color: var(--text2); }
 .ico-top { color: var(--top); } .ico-bot { color: var(--bot); }
 .conds { list-style: none; padding: 0; margin: 12px 0 0; font-size: 14px; }
@@ -121,18 +122,15 @@ tr:last-child td { border-bottom: 0; }
 #bb-conditions h2 { margin: 24px 0 4px; gap: 0; flex-wrap: wrap; }
 #bb-conditions h2::before { background: var(--bb); margin-right: 10px; }
 #bb-conditions h2 small { font-size: 13px; color: var(--text2); font-weight: 500; }
-#bb-conditions h3 { font-size: 15px; margin: 0; }
-.bb-result { margin: 6px 0 12px; font-size: 16px; font-weight: 650; color: var(--bb); }
-.bb-readings { margin: 0; color: var(--text2); font-size: 13px; font-variant-numeric: tabular-nums; }
-.bb-readings div { display: flex; justify-content: space-between; gap: 10px; padding: 3px 0; border-top: 1px solid var(--grid); }
-.bb-readings dd { margin: 0; color: var(--text); }
-.stat, .bb-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
-.bb-grid { margin-top: 10px; }
+#bb-conditions .sig { margin-top: 10px; }
+#bb-conditions .title { margin: 0; align-items: flex-start; }
+#bb-conditions .badge { flex: none; }
+.stat { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
 .stat .card p { margin: 8px 0 0; font-size: 14px; color: var(--text2); }
 .stat .card p b { color: var(--text); }
 @media (max-width: 860px) {
   .cards { grid-template-columns: 1fr 1fr; }
-  .sig, .stat, .bb-grid { grid-template-columns: 1fr; }
+  .sig, .stat { grid-template-columns: 1fr; }
   .cards .v { font-size: 26px; }
 }
 </style>
@@ -149,12 +147,16 @@ tr:last-child td { border-bottom: 0; }
   <div class="sig" id="sig"></div>
   <section id="bb-conditions" hidden>
     <h2>BB 条件<small>（strategy- 自定义回测用）</small></h2>
-    <div class="sub"><span id="bb-asof"></span>。strategy- 晚一个交易日使用这些读数。两条条件仅用于回测研究，不参与本模型的见顶或见底预警。</div>
-    <div class="bb-grid">
-      <div class="card"><h3>高于200日线 · BB 确认</h3><p class="bb-result" id="bb-confirm"></p>
-        <dl class="bb-readings" id="bb-confirm-values"></dl><div class="last">CCC 和 BB 均高于各自的 200 日线时，才按此条件减仓。</div></div>
-      <div class="card"><h3>压力位封顶 · BB 回落解除</h3><p class="bb-result" id="bb-cap"></p>
-        <dl class="bb-readings" id="bb-cap-values"></dl><div class="last">BB 低于 10 日线，且 10 日线低于 3 个交易日前，才算回落。</div></div>
+    <div class="sub"><span id="bb-asof"></span> · 回测于下一交易日使用</div>
+    <div class="sig">
+      <div class="card">
+        <h3 class="title">均线减仓 · BB 确认 <span class="badge" id="bb-confirm"></span></h3>
+        <ul class="conds" id="bb-confirm-conditions"></ul>
+      </div>
+      <div class="card">
+        <h3 class="title">压力位封顶 · BB 回落解除 <span class="badge" id="bb-cap"></span></h3>
+        <ul class="conds" id="bb-cap-conditions"></ul>
+      </div>
     </div>
   </section>
 
@@ -255,7 +257,13 @@ if (bad.length) {
 }
 const card = (k, v, h) => `<div class="card"><div class="k">${k}</div><div class="v">${v}</div><div class="h">${h}</div></div>`;
 const phaseNote = { "压力": "利差在一年里的 95 分位以上", "自满": "利差在一年里的 10 分位以下", "走阔": "利差在 200 日线上方", "平稳": "利差在 200 日线下方", "—": "" };
-const li = (ok, label, detail) => `<li><span class="mark ${ok ? "ok" : "no"}">${ok ? "✓" : ""}</span><span class="${ok ? "ok" : "no"}"><b>${label}</b>${detail ? "　" + detail : ""}</span></li>`;
+const li = (ok, label, detail) => {
+  const state = ok ? "ok" : "no";
+  const mark = ok ? "✓" : (ok === null ? "–" : "");
+  const accessible = ok === null ? 'aria-hidden="true"' : `role="img" aria-label="${ok ? "满足" : "未满足"}"`;
+  const note = ok === null ? "（数据不足）" : detail;
+  return `<li><span class="mark ${state}" ${accessible}>${mark}</span><span class="${state}"><b>${label}</b>${note ? "　" + note : ""}</span></li>`;
+};
 const lastTxt = (e, name) => e ? `最近一次${name}：${e.date}（${e.ago} 个交易日前）` : `历史上还没有${name}`;
 function renderTop() {
   const nas = D.nas_latest;
@@ -295,15 +303,33 @@ function renderTop() {
 // ---------- 自定义回测条件 ----------
 if (BB) {
   const b = BB.cur || {};
-  const reading = (label, value) => `<div><dt>${label}</dt><dd>${value}</dd></div>`;
+  const above = (value, mean) => value == null || mean == null ? null : value > mean;
+  const cccAbove = above(b.ccc, b.ccc_ma200);
+  const bbAbove = above(b.s, b.ma200);
+  const inStress = b.ccc_pct == null ? null : b.ccc_pct >= P.bot_pct;
+  const bbBelow = above(b.ma10, b.s);
+  const meanFalling = above(b.prev_ma10, b.ma10);
+  const reduce = cccAbove && bbAbove;
+  const release = inStress && bbBelow && meanFalling;
+
+  function renderBBCondition(id, rows, result, active) {
+    const missing = rows.some(([ok]) => ok === null);
+    const badge = $(id);
+    badge.textContent = missing ? "数据不足" : result;
+    badge.className = `badge ${!missing && active ? "on-bb" : "off"}`;
+    $(`${id}-conditions`).innerHTML = rows.map(([ok, label]) => li(ok, label)).join("");
+  }
+
   $("bb-asof").textContent = b.date ? `共同读数日 ${b.date}` : "暂无共同读数日";
-  $("bb-confirm").textContent = b.confirmation || "数据不足";
-  $("bb-cap").textContent = b.stress_cap || "数据不足";
-  $("bb-confirm-values").innerHTML = reading("CCC 利差 / 200 日线", `${oas(b.ccc)} / ${oas(b.ccc_ma200, 3)}`) +
-    reading("BB 利差 / 200 日线", `${oas(b.s)} / ${oas(b.ma200, 3)}`);
-  $("bb-cap-values").innerHTML = reading(`CCC 252 日分位（压力 ≥ ${P.bot_pct}）`, b.ccc_pct == null ? "—" : b.ccc_pct.toFixed(1)) +
-    reading("BB 利差 / 10 日线", `${oas(b.s)} / ${oas(b.ma10, 3)}`) +
-    reading(`3 个交易日前的 10 日线${b.prev_date ? " · " + b.prev_date : ""}`, oas(b.prev_ma10, 3));
+  renderBBCondition("bb-confirm", [
+    [cccAbove, `CCC 利差高于 ${P.top_ma} 日均线`],
+    [bbAbove, `BB 利差高于 ${P.top_ma} 日均线`],
+  ], cccAbove ? (reduce ? "减仓条件满足" : "BB 未确认") : "不适用", reduce);
+  renderBBCondition("bb-cap", [
+    [inStress, `CCC 利差的 252 日分位 ≥ ${P.bot_pct}`],
+    [bbBelow, `BB 利差低于 ${P.bot_ma} 日均线`],
+    [meanFalling, `BB 的 ${P.bot_ma} 日均线比 ${P.bot_slope} 个交易日前低`],
+  ], inStress ? (release ? "解除封顶" : "封顶有效") : "不适用", release);
   $("bb-conditions").hidden = false;
 }
 
