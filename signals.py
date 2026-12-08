@@ -57,11 +57,6 @@ def write_series(path, data, header):
     os.replace(tmp, path)
 
 
-def diff_series(a, b):
-    """两个利差逐日相减（只取两边都有的日期），例如 CCC − BB。"""
-    return {d: a[d] - b[d] for d in a if d in b}
-
-
 def align(ccc, nas):
     """以纳指交易日为日历，把利差对齐上去（取当日或之前最近一个值）。"""
     dates = sorted(nas)
@@ -159,6 +154,26 @@ def phase(s, ma200, pct):
     if ma200 is not None and s > ma200:
         return "走阔"
     return "平稳"
+
+
+def bb_confirmation(ccc, ccc_ma200, bb, bb_ma200):
+    if None in (ccc, ccc_ma200, bb, bb_ma200):
+        return "数据不足"
+    if ccc <= ccc_ma200:
+        return "CCC 在线下，不适用"
+    if bb > bb_ma200:
+        return "CCC 在线上、BB 已确认 → 按“利差高于200日线”减仓"
+    return "CCC 在线上、BB 未确认 → 不减仓"
+
+
+def bb_stress_cap(ccc_pct, bb, ma10, prev_ma10):
+    if None in (ccc_pct, bb, ma10, prev_ma10):
+        return "数据不足"
+    if ccc_pct < BOT_PCT:
+        return "不在压力区，不适用"
+    if bb < ma10 and ma10 < prev_ma10:
+        return "压力中、BB 已回落 → 解除封顶"
+    return "压力中、BB 未回落 → 封顶有效"
 
 
 # ---------------- 事后评估 ----------------
