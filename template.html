@@ -185,7 +185,7 @@ tr:last-child td { border-bottom: 0; }
     <svg id="c-nas"></svg></div>
   <div class="panel"><div class="ph"><div class="pt" id="spread-title">CCC 及以下高收益债利差（OAS，%）</div>
     <div class="legend"><span><span class="sw" style="border-color:var(--ccc)"></span>利差</span>
-      <span><span class="sw dash" style="border-color:var(--ma)"></span>200 日均线</span></div></div>
+      <span><span class="sw dash" style="border-color:var(--ma)"></span><span id="ccc-ma-label">均线</span></span></div></div>
     <svg id="c-ccc"></svg></div>
   <div class="panel" id="bb-panel" hidden><div class="ph"><div class="pt">BB 级高收益债利差（OAS，%）</div>
     <div class="legend"><span><span class="sw" style="border-color:var(--bb)"></span>BB 利差</span>
@@ -224,6 +224,10 @@ tr:last-child td { border-bottom: 0; }
 <script>
 const ALL = /*__DATA__*/null;
 const P = ALL.params, BB = ALL.bb;
+// 见顶与「高于线」用的均线：数组表示几条简单均线的平均（例如 180–220 日五条），数字表示单一均线。
+const maWindows = Array.isArray(P.top_ma) ? P.top_ma.join("/") : String(P.top_ma);
+const maLabel = Array.isArray(P.top_ma) ? ` ${P.top_ma[0]}–${P.top_ma.at(-1)} 日均线` : ` ${P.top_ma} 日均线`;
+document.getElementById("ccc-ma-label").textContent = maLabel.trim();
 const n = ALL.d.length;
 const $ = (id) => document.getElementById(id);
 const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
@@ -256,7 +260,7 @@ if (bad.length) {
     bad.map(([k, v]) => `${esc(v.series)}（${esc(v.error || "")}）`).join("；") + `</div>`;
 }
 const card = (k, v, h) => `<div class="card"><div class="k">${k}</div><div class="v">${v}</div><div class="h">${h}</div></div>`;
-const phaseNote = { "压力": "利差在一年里的 95 分位以上", "自满": "利差在一年里的 10 分位以下", "走阔": "利差在 200 日线上方", "平稳": "利差在 200 日线下方", "—": "" };
+const phaseNote = { "压力": "利差在一年里的 95 分位以上", "自满": "利差在一年里的 10 分位以下", "走阔": "利差在均线上方", "平稳": "利差在均线下方", "—": "" };
 const li = (ok, label, detail) => {
   const state = ok ? "ok" : "no";
   const mark = ok ? "✓" : (ok === null ? "–" : "");
@@ -275,7 +279,7 @@ function renderTop() {
   $("cards").innerHTML =
     card(D.short, oas(C.s), `20 日变化 ${C.chg20 == null ? "—" : (C.chg20 >= 0 ? "+" : "") + C.chg20.toFixed(2)} 个百分点`) +
     card("252 日分位", C.pct == null ? "—" : C.pct.toFixed(0), `阶段：${C.phase} · ${phaseNote[C.phase] || ""}`) +
-    card("相对 200 日均线", pctf(C.gap200), `200 日均线 ${f2(C.ma200)}%`) +
+    card("相对均线", pctf(C.gap200), `${maLabel.trim()} ${f2(C.ma200)}%`) +
     card("纳斯达克综合", num(C.n), `距一年最高收盘 ${pctf(C.dd)}`);
 
   const tc = C.top_cond || {}, bc = C.bot_cond || {};
@@ -284,10 +288,10 @@ function renderTop() {
     `<div class="card ${topOn ? "on-top" : ""}"><div class="title"><span class="ico-top">▼</span>见顶预警
        <span class="badge ${topOn ? "on-top" : "off"}">${topOn ? "▼ 当日触发" : (C.top_raw_today ? "条件满足（冷却期内）" : "未触发")}</span></div>
      <ul class="conds">
-       ${li(tc.cross, "利差当日上穿 200 日均线", tc.above && !tc.cross ? "（利差已在线上方，上穿发生在之前）" : "")}
+       ${li(tc.cross, `利差当日上穿${maLabel}`, tc.above && !tc.cross ? "（利差已在线上方，上穿发生在之前）" : "")}
        ${li(tc.near, `纳指距一年高点不到 ${(P.top_near * 100).toFixed(0)}%`, `（现在 ${pctf(C.dd)}）`)}
      </ul>
-     ${C.above_since && tc.near ? `<div class="last"><b style="color:var(--text)">背离持续中</b>：利差自 ${C.above_since.date} 起连续 ${C.above_since.days} 个交易日在 200 日线上方，纳指仍在高点 ${(P.top_near * 100).toFixed(0)}% 以内。规则只在上穿那天报一次，这段时间不会重复亮灯。</div>` : ""}
+     ${C.above_since && tc.near ? `<div class="last"><b style="color:var(--text)">背离持续中</b>：利差自 ${C.above_since.date} 起连续 ${C.above_since.days} 个交易日在均线上方，纳指仍在高点 ${(P.top_near * 100).toFixed(0)}% 以内。规则只在上穿那天报一次，这段时间不会重复亮灯。</div>` : ""}
      <div class="last">${lastTxt(C.last_top, "见顶预警")}</div></div>` +
     `<div class="card ${botOn ? "on-bot" : ""}"><div class="title"><span class="ico-bot">▲</span>见底预警
        <span class="badge ${botOn ? "on-bot" : "off"}">${botOn ? "▲ 当日触发" : (C.bot_raw_today ? "条件满足（冷却期内）" : "未触发")}</span></div>
@@ -322,8 +326,8 @@ if (BB) {
 
   $("bb-asof").textContent = b.date ? `共同读数日 ${b.date}` : "暂无共同读数日";
   renderBBCondition("bb-confirm", [
-    [cccAbove, `CCC 利差高于 ${P.top_ma} 日均线`],
-    [bbAbove, `BB 利差高于 ${P.top_ma} 日均线`],
+    [cccAbove, `CCC 利差高于${maLabel}`],
+    [bbAbove, `BB 利差高于 ${P.bb_ma ?? 200} 日均线`],
   ], cccAbove ? (reduce ? "减仓条件满足" : "BB 未确认") : "不适用", reduce);
   renderBBCondition("bb-cap", [
     [inStress, `CCC 利差的 252 日分位 ≥ ${P.bot_pct}`],
@@ -450,7 +454,7 @@ function hover(ch, cx, cy) {
   });
   const row = (k, v, c) => `<div class="row"><span>${c ? `<i class="dot" style="background:var(${c})"></i>` : ""}${k}</span><b>${v}</b></div>`;
   let h = `<div class="d">${D.d[i]}</div>` + row("纳指", num(D.n[i]), "--nas") + row("距一年高点", pctf(D.dd[i])) +
-    row(D.short, oas(D.s[i]), "--ccc") + row("CCC 200 日均线", oas(D.ma200[i]), "--ma") +
+    row(D.short, oas(D.s[i]), "--ccc") + row(`CCC${maLabel}`, oas(D.ma200[i]), "--ma") +
     row("CCC 252 日分位", D.pct[i] == null ? "—" : D.pct[i].toFixed(0));
   if (BB) h += row("BB 利差", oas(BB.s[i]), "--bb") + row("BB 200 日均线", oas(BB.ma200[i], 3), "--ma") +
     row("BB 10 日均线", oas(BB.ma10[i], 3), "--bb-fast");
@@ -579,7 +583,7 @@ function renderStats() {
       <p>亮灯后 ${P.fwd} 日纳指平均 <b class="${cls(B.fwd)}">${pctf(B.fwd)}</b>${B.neg == null ? "" : `（${(B.neg * 100).toFixed(0)}% 的次数为负）`}；
       所有日子平均 <b>${pctf(B.base_fwd)}</b>，<b>纳指已跌 10% 以上的所有日子平均 ${pctf(B.base_down)}</b>——两者接近时，超额主要来自「已经跌下来了」本身。</p></div>`;
 
-  $("t-top").innerHTML = th(["日期", "利差", "200 日线", "纳指距一年高点", `距之后 ${P.fwd_long} 日最高`, `之后 ${P.fwd_long} 日最大跌幅`, `之后 ${P.fwd} 日（参考）`, "结果"]) +
+  $("t-top").innerHTML = th(["日期", "利差", "均线", "纳指距一年高点", `距之后 ${P.fwd_long} 日最高`, `之后 ${P.fwd_long} 日最大跌幅`, `之后 ${P.fwd} 日（参考）`, "结果"]) +
     (st.te.length ? st.te.slice().reverse().map((e) => `<tr><td>${e.date}</td><td>${f2(e.s)}%</td><td>${f2(e.ma200)}%</td><td>${pctf(e.dd)}</td>
       <td>${pctf(e.below)}</td><td class="${cls(e.mdd)}">${pctf(e.mdd)}</td><td style="color:var(--muted)">${pctf(e.fwd)}</td>
       <td>${e.hit ? `${e.lead >= 0 ? "提前 " + e.lead : "滞后 " + -e.lead} 个交易日，顶在 ${e.hit}` : (e.open ? "观察期未满" : "之后没有下跌顶")}</td></tr>`).join("") : empty(8));
@@ -604,11 +608,11 @@ $("oos-lab").textContent = `样本外（${P.design_from} 以前，规则制定�
 
 function renderRules() {
   $("rules").innerHTML = `<ul>
-    <li><b><span class="ico-top">▼</span> 见顶预警</b>：${D.short}<b>上穿 ${P.top_ma} 日均线</b>（前一日在线下、当日在线上），且纳指收盘<b>距过去一年最高收盘不到 ${(P.top_near * 100).toFixed(0)}%</b>。
+    <li><b><span class="ico-top">▼</span> 见顶预警</b>：${D.short}<b>上穿${maLabel}</b>（前一日在线下、当日在线上；均线取 ${maWindows} 日五条简单均线的平均），且纳指收盘<b>距过去一年最高收盘不到 ${(P.top_near * 100).toFixed(0)}%</b>。
       含义是信用趋势转坏、股价还在高位，两者背离。距上一次满足条件不到 ${P.top_cool} 个交易日的不再报。</li>
     <li><b><span class="ico-bot">▲</span> 见底预警</b>：利差 <b>${P.bot_look} 日内曾到过去一年的第 ${P.bot_pct} 分位以上</b>（恐慌），当日<b>跌破 ${P.bot_ma} 日均线且 ${P.bot_ma} 日均线比 ${P.bot_slope} 日前低</b>（回落确认），
       且纳指<b>距一年最高收盘已跌 ${(P.bot_dd * 100).toFixed(0)}% 以上</b>。距上一次满足条件不到 ${P.bot_cool} 个交易日的不再报。</li>
-    <li><b>阶段</b>（只是读数说明，不进信号）：分位 ≥ ${P.bot_pct} 为「压力」，≤ 10 为「自满」，其余按利差在 200 日线上方 / 下方记「走阔」/「平稳」。</li>
+    <li><b>阶段</b>（只是读数说明，不进信号）：分位 ≥ ${P.bot_pct} 为「压力」，≤ 10 为「自满」，其余按利差在均线上方 / 下方记「走阔」/「平稳」。</li>
     <li><b>日历</b>：以纳指交易日为准。ICE 利差在美股休市日也有数，每个交易日取当日或之前最近一个值；利差在 FRED 上一般晚一天发布，所以最新一天可能还是前一天的利差。</li>
     <li>参数都在 <code>signals.py</code> 顶部。改了参数，上面的历史表现会跟着重算——但那就是在同一段数据上再挑一次，样本内的成绩会更好看，不代表以后更准。</li>
   </ul>`;

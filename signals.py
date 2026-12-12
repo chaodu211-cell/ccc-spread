@@ -2,7 +2,8 @@
 
 规则（2026-10-23 定；参数全取整数，没有按结果优化，相邻参数的表现见 README「稳健性」）：
 
-  见顶预警  CCC 利差上穿 200 日均线（前一日在线下、当日在线上），且纳指收盘距过去一年最高收盘不到 5%。
+  见顶预警  CCC 利差上穿均线（前一日在线下、当日在线上），且纳指收盘距过去一年最高收盘不到 5%。
+           均线 = 180/190/200/210/220 日五条简单均线的平均（2026-12-12 起，原为单一 200 日线）。
            含义：信用趋势转坏、股价还在高位——两者背离。距上一次满足条件不到 63 个交易日的不再报。
   见底预警  利差 20 日内曾到过去一年的第 95 分位以上（恐慌），当日跌破 10 日均线且 10 日均线比 3 日前低
            （回落确认），且纳指距过去一年最高收盘已跌 10% 以上。距上一次满足条件不到 20 个交易日的不再报。
@@ -16,7 +17,10 @@ from datetime import date
 
 PCT_WIN = 252                       # 利差分位的回看窗口（交易日）
 HI_WIN, HI_MINP = 252, 126          # 纳指「一年最高收盘」的窗口与最少样本
-TOP_MA, TOP_NEAR, TOP_COOL = 200, 0.05, 63
+# 见顶与「高于线」用的均线：五条均线的平均。单一 200 日线在 180–190 和 230 以上一侧结果跳变，取平均后不再依赖某一个窗口。
+TOP_MA = (180, 190, 200, 210, 220)
+TOP_NEAR, TOP_COOL = 0.05, 63
+BB_MA = 200                         # BB 利差的均线（strategy- 的 BB 确认用），不随 TOP_MA 改
 BOT_PCT, BOT_LOOK, BOT_MA, BOT_SLOPE, BOT_DD, BOT_COOL = 95.0, 20, 10, 3, 0.10, 20
 STALE_DAYS = 7
 DESIGN_FROM = "2016-10-24"          # 规则是看这一天以后的数据定的；更早的部分（data/ 从 2005-10 起）是样本外
@@ -83,6 +87,12 @@ def rolling_mean(x, n):
     return out
 
 
+def band_mean(x, windows):
+    """几条简单均线的平均；任何一条还没有读数时为空。"""
+    means = [rolling_mean(x, n) for n in windows]
+    return [None if None in col else sum(col) / len(col) for col in zip(*means)]
+
+
 def rolling_pct(x, n):
     """当日值在含当日的过去 n 个值里的分位（≤ 当日值的占比 × 100）。"""
     out = [None] * len(x)
@@ -120,7 +130,7 @@ def compute(dates, S, N):
     pct = rolling_pct(S, PCT_WIN)
     ma10 = rolling_mean(S, BOT_MA)
     ma50 = rolling_mean(S, 50)
-    ma200 = rolling_mean(S, TOP_MA)
+    ma200 = band_mean(S, TOP_MA)          # 字段名沿用 ma200，下游（strategy-）按这个名字读
     hi = rolling_max(N, HI_WIN, HI_MINP)
     dd = [N[i] / hi[i] - 1 if hi[i] else None for i in range(n)]
 

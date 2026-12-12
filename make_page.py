@@ -29,7 +29,7 @@ def _ccc_block(sp, nas):
         return {"date": dates[events[-1]], "ago": last - events[-1]} if events else None
 
     s20 = S[last - 20] if last >= 20 else None
-    k = last                                  # 利差连续在 200 日线上方从哪天开始
+    k = last                                  # 利差连续在均线上方从哪天开始
     while k > 0 and None not in (S[k], r["ma200"][k]) and S[k] > r["ma200"][k]:
         k -= 1
     above_since = {"date": dates[k + 1], "days": last - k} if k < last else None
@@ -60,7 +60,7 @@ def _bb_block(bb, nas, ccc, ccc_indicators):
     dates, spread, _ = _align_published(bb, nas)
     if all(v is None for v in spread):
         return None
-    ma200 = G.rolling_mean(spread, G.TOP_MA)
+    ma200 = G.rolling_mean(spread, G.BB_MA)
     ma10 = G.rolling_mean(spread, G.BOT_MA)
     # 选两条利差都有值的最后一行。当天均线未就绪时，不退回更早的结论。
     i = next((j for j in reversed(range(len(dates))) if None not in (ccc[j], spread[j])), None)
@@ -92,7 +92,7 @@ def build(ccc, nas, fetch_status=None, bb=None):
         "i_start": ccc_block["i_start"],
         "series": {"ccc": ccc_block},
         "bb": _bb_block(bb, nas, S, r) if bb else None,
-        "params": {"top_ma": G.TOP_MA, "top_near": G.TOP_NEAR, "top_cool": G.TOP_COOL,
+        "params": {"top_ma": list(G.TOP_MA), "bb_ma": G.BB_MA, "top_near": G.TOP_NEAR, "top_cool": G.TOP_COOL,
                    "bot_pct": G.BOT_PCT, "bot_look": G.BOT_LOOK, "bot_ma": G.BOT_MA, "bot_slope": G.BOT_SLOPE,
                    "bot_dd": G.BOT_DD, "bot_cool": G.BOT_COOL, "fwd": G.FWD, "fwd_long": G.FWD_LONG,
                    "top_lead": G.TOP_LEAD, "top_pre": G.TOP_PRE, "design_from": G.DESIGN_FROM, "bot_pre": G.BOT_PRE, "bot_post": G.BOT_POST},

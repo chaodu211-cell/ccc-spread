@@ -102,14 +102,16 @@ class TestPageData(unittest.TestCase):
         self.assertEqual(set(data["series"]), {"ccc"})
         self.assertEqual(data["d"], self.days)
         self.assertEqual(data["params"], {
-            "top_ma": 200, "top_near": .05, "top_cool": 63, "bot_pct": 95, "bot_look": 20,
+            "top_ma": [180, 190, 200, 210, 220], "bb_ma": 200, "top_near": .05, "top_cool": 63, "bot_pct": 95, "bot_look": 20,
             "bot_ma": 10, "bot_slope": 3, "bot_dd": .1, "bot_cool": 20, "fwd": 63, "fwd_long": 126,
             "top_lead": 126, "top_pre": 5, "design_from": "2016-10-24", "bot_pre": 21, "bot_post": 42,
         })
         c = data["series"]["ccc"]
         values = [self.ccc[d] for d in self.days[:-1]]
         self.assertEqual(c["s"], values + [None])
-        means = [None] * 199 + [sum(values[i-199:i+1]) / 200 for i in range(199, len(values))]
+        # 见顶用的均线是 180/190/200/210/220 日五条简单均线的平均，最长的 220 日就绪后才有读数。
+        means = [None] * 219 + [sum(sum(values[i-n+1:i+1]) / n for n in (180, 190, 200, 210, 220)) / 5
+                                for i in range(219, len(values))]
         ranks = [None] * 251 + [100 * sum(v <= values[i] for v in values[i-251:i+1]) / 252
                                 for i in range(251, len(values))]
         self.assertEqual(c["ma200"], [round(v, 3) if v is not None else None for v in means] + [None])
@@ -119,6 +121,11 @@ class TestPageData(unittest.TestCase):
         self.assertEqual((cur["date"], cur["s"], cur["n"]), (self.days[-2], values[-1], self.nas[self.days[-2]]))
         self.assertAlmostEqual(cur["ma200"], means[-1])
         self.assertAlmostEqual(cur["pct"], ranks[-1])
+
+    def test_band_mean(self):
+        x = [float(i) for i in range(10)]
+        self.assertEqual(G.band_mean(x, (2, 4)), [None] * 3 + [(sum(x[i-1:i+1]) / 2 + sum(x[i-3:i+1]) / 4) / 2 for i in range(3, 10)])
+        self.assertEqual(G.band_mean([1.0, None, 2.0, 3.0, 4.0], (2, 3)), [None, None, None, None, 3.25])
 
     def test_bb_means_and_common_date(self):
         block, c = self.data["bb"], self.data["bb"]["cur"]
