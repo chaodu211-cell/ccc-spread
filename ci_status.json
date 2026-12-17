@@ -1,26 +1,26 @@
 {
  "as_of": "2026-12-16",
- "generated": "2026-12-17 18:29",
+ "generated": "2026-12-17 20:38",
  "fetch": {
   "ccc_oas": {
    "series": "BAMLH0A3HYC",
-   "local_last": "2026-12-15",
+   "local_last": "2026-12-16",
    "tried": {},
    "ok": true,
    "source": "FRED API",
    "last": "2026-12-16",
-   "added": 1,
+   "added": 0,
    "changed": 0,
    "src_last": "2026-12-16"
   },
   "bb_oas": {
    "series": "BAMLH0A1HYBB",
-   "local_last": "2026-12-15",
+   "local_last": "2026-12-16",
    "tried": {},
    "ok": true,
    "source": "FRED API",
    "last": "2026-12-16",
-   "added": 1,
+   "added": 0,
    "changed": 0,
    "src_last": "2026-12-16"
   },
