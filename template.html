@@ -97,6 +97,8 @@ h2::before { content: ""; width: 4px; height: 18px; border-radius: 2px; backgrou
 .sw.dash { border-top-style: dashed; }
 .box { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
 #range-lab { font-variant-numeric: tabular-nums; }
+#range-latest { border: 0; background: transparent; padding: 0; color: var(--nas); font: inherit; cursor: pointer; }
+#range-latest:hover { text-decoration: underline; }
 svg { display: block; width: 100%; overflow: visible; }
 svg text { font-family: inherit; font-variant-numeric: tabular-nums; }
 #tip { position: fixed; pointer-events: none; background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
@@ -176,7 +178,8 @@ tr:last-child td { border-bottom: 0; }
     </div>
   </div>
 
-  <div class="panel"><div class="ph"><div class="pt">时间范围 <span style="color:var(--muted);font-weight:400;font-size:13px">· 拖动两端的手柄</span></div><div class="legend" id="range-lab"></div></div>
+  <div class="panel"><div class="ph"><div class="pt">时间范围 <span style="color:var(--muted);font-weight:400;font-size:13px">· 拖动两端的手柄</span></div>
+      <div class="legend"><span id="range-lab"></span><button type="button" id="range-latest" hidden>至最新</button></div></div>
     <div class="brush"><svg id="mini"></svg>
       <input type="range" id="ra" aria-label="起始日期"><input type="range" id="rb" aria-label="结束日期"></div></div>
 
@@ -483,6 +486,7 @@ const ra = $("ra"), rb = $("rb"), TH = 12;         // TH：滑块手柄宽度，
 [ra, rb].forEach((r) => { r.min = S0; r.max = n - 1; r.step = 1; });
 rb.style.zIndex = 2;
 const btns = document.querySelectorAll("#range button, #split button");
+const latestButton = $("range-latest");
 const yrs = (a, b) => ((Date.parse(D.d[b]) - Date.parse(D.d[a])) / 3.156e10).toFixed(1);
 
 function drawMini() {
@@ -515,13 +519,18 @@ function setRange(a, b, preset) {
   ra.style.zIndex = i0 > (S0 + n - 1) / 2 ? 3 : 1;  // 终点手柄在 2 层；两个手柄挤在右端时，起点手柄要在上面才拖得动
   btns.forEach((x) => x.classList.toggle("on", x.dataset.p === preset));
   $("range-lab").textContent = `${D.d[i0]} — ${D.d[i1]}（${yrs(i0, i1)} 年）`;
-  try { localStorage.setItem("ccc-range", JSON.stringify(preset ? { p: preset } : { a: D.d[i0], b: D.d[i1] })); } catch (e) {}
+  const followsLatest = i1 === n - 1;
+  latestButton.hidden = followsLatest;
+  try {
+    localStorage.setItem("ccc-range", JSON.stringify(preset ? { p: preset } : { a: D.d[i0], b: D.d[i1], followsLatest }));
+  } catch (e) {}
   cancelAnimationFrame(raf);
   raf = requestAnimationFrame(() => { drawMini(); draw(); renderStats(); });
 }
 btns.forEach((b) => b.addEventListener("click", () => setRange(...PRESETS[b.dataset.p](), b.dataset.p)));
 ra.addEventListener("input", () => setRange(Math.min(+ra.value, i1 - GAP), i1));
 rb.addEventListener("input", () => setRange(i0, Math.max(+rb.value, i0 + GAP)));
+latestButton.addEventListener("click", () => { setRange(i0, n - 1); rb.focus(); });
 
 let rt; window.addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() => { drawMini(); draw(); }, 120); });
 window.matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", () => { drawMini(); draw(); });
@@ -593,12 +602,13 @@ function renderStats() {
       <td>${e.hit ? `底在 ${e.hit}（亮灯${e.lag >= 0 ? "晚 " + e.lag : "早 " + -e.lag} 个交易日）` : (e.open ? "观察期未满" : "附近没有确认的底部")}</td></tr>`).join("") : empty(7));
 }
 
-// 页面打开时恢复上次的时间范围（预设按钮记名字、自定义记日期），默认全部
+// 恢复上次的范围，右端停在最新交易日时随数据更新。
 (() => {
   let saved = null;
   try { saved = JSON.parse(localStorage.getItem("ccc-range") || "null"); } catch (e) {}
   if (saved && PRESETS[saved.p]) return setRange(...PRESETS[saved.p](), saved.p);
-  const a = saved && D.d.indexOf(saved.a), b = saved && D.d.indexOf(saved.b);
+  const a = saved && D.d.indexOf(saved.a);
+  const b = saved && (saved.followsLatest === true ? n - 1 : D.d.indexOf(saved.b));
   if (a >= S0 && b > a) return setRange(a, b, null);
   setRange(...PRESETS.all(), "all");
 })();
