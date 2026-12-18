@@ -487,6 +487,7 @@ const ra = $("ra"), rb = $("rb"), TH = 12;         // TH：滑块手柄宽度，
 rb.style.zIndex = 2;
 const btns = document.querySelectorAll("#range button, #split button");
 const latestButton = $("range-latest");
+const rangeStorageKey = "ccc-range-v2";
 const yrs = (a, b) => ((Date.parse(D.d[b]) - Date.parse(D.d[a])) / 3.156e10).toFixed(1);
 
 function drawMini() {
@@ -522,7 +523,7 @@ function setRange(a, b, preset) {
   const followsLatest = i1 === n - 1;
   latestButton.hidden = followsLatest;
   try {
-    localStorage.setItem("ccc-range", JSON.stringify(preset ? { p: preset } : { a: D.d[i0], b: D.d[i1], followsLatest }));
+    localStorage.setItem(rangeStorageKey, JSON.stringify(preset ? { p: preset } : { a: D.d[i0], b: D.d[i1], followsLatest }));
   } catch (e) {}
   cancelAnimationFrame(raf);
   raf = requestAnimationFrame(() => { drawMini(); draw(); renderStats(); });
@@ -605,10 +606,16 @@ function renderStats() {
 // 恢复上次的范围，右端停在最新交易日时随数据更新。
 (() => {
   let saved = null;
-  try { saved = JSON.parse(localStorage.getItem("ccc-range") || "null"); } catch (e) {}
+  let legacy = false;
+  try {
+    const stored = localStorage.getItem(rangeStorageKey);
+    legacy = stored === null;
+    saved = JSON.parse(legacy ? localStorage.getItem("ccc-range") : stored);
+  } catch (e) {}
   if (saved && PRESETS[saved.p]) return setRange(...PRESETS[saved.p](), saved.p);
-  const a = saved && D.d.indexOf(saved.a);
-  const b = saved && (saved.followsLatest === true ? n - 1 : D.d.indexOf(saved.b));
+  const a = D.d.indexOf(saved?.a);
+  // 旧版把自动停在旧数据末尾的区间也保存成固定日期。升级时保留起点，并把右端恢复到最新。
+  const b = legacy || saved?.followsLatest === true ? n - 1 : D.d.indexOf(saved?.b);
   if (a >= S0 && b > a) return setRange(a, b, null);
   setRange(...PRESETS.all(), "all");
 })();
