@@ -1,6 +1,6 @@
 {
  "as_of": "2026-12-22",
- "generated": "2026-12-24 06:37",
+ "generated": "2026-12-24 12:44",
  "fetch": {
   "ccc_oas": {
    "series": "BAMLH0A3HYC",
@@ -26,12 +26,12 @@
   },
   "nasdaq": {
    "series": "NASDAQCOM",
-   "local_last": "2026-12-22",
+   "local_last": "2026-12-23",
    "tried": {},
    "ok": true,
    "source": "FRED API",
    "last": "2026-12-23",
-   "added": 1,
+   "added": 0,
    "changed": 0,
    "src_last": "2026-12-23"
   }
